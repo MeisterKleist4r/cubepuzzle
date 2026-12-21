@@ -779,13 +779,13 @@
         mesh.quaternion.identity();
 
         if (Math.abs(axis.x) > 0.5) {
-          mesh.position.x = coord;
+          mesh.position.x = coord * Math.sign(axis.x);
           mesh.rotation.y = Math.PI / 2;
         } else if (Math.abs(axis.y) > 0.5) {
-          mesh.position.y = coord;
+          mesh.position.y = coord * Math.sign(axis.y);
           mesh.rotation.x = Math.PI / 2;
         } else {
-          mesh.position.z = coord;
+          mesh.position.z = coord * Math.sign(axis.z);
         }
         mesh.visible = true;
       }
