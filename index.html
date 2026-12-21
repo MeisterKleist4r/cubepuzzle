@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Translucent Rubik's Cube</title>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background: radial-gradient(circle at 50% 45%, #172033 0%, #0b101b 60%, #060910 100%);
+      color: #e2e8f0;
+    }
+
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+
+    #canvas-container.dragging {
+      cursor: grabbing;
+    }
+
+    #canvas-container.hovering-sticker {
+      cursor: pointer;
+    }
+
+    /* Top Minimal HUD */
+    .hud-top {
+      position: fixed;
+      top: 18px;
+      left: 20px;
+      right: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      z-index: 10;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .brand-card,
+    .stats-card,
+    .actions-card {
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.16);
+      border-radius: 14px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand-card {
+      padding: 10px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, #38bdf8, #f59e0b);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.7);
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: #94a3b8;
+      letter-spacing: 0.03em;
+    }
+
+    .stats-card {
+      padding: 10px 18px;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 72px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #94a3b8;
+      margin-bottom: 2px;
+    }
+
+    .stat-value {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 20px;
+      font-weight: 700;
+      color: #f8fafc;
+      letter-spacing: 0.02em;
+    }
+
+    .stat-value.running {
+      color: #38bdf8;
+      text-shadow: 0 0 12px rgba(56, 189, 248, 0.4);
+    }
+
+    .stat-value.solved {
+      color: #4ade80;
+      text-shadow: 0 0 12px rgba(74, 222, 128, 0.45);
+    }
+
+    .stat-divider {
+      width: 1px;
+      height: 28px;
+      background: rgba(148, 163, 184, 0.2);
+    }
+
+    .actions-card {
+      padding: 6px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .size-select {
+      appearance: none;
+      -webkit-appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.25);
+      background: rgba(30, 41, 59, 0.85);
+      color: #f1f5f9;
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 12px;
+      border-radius: 10px;
+      cursor: pointer;
+      outline: none;
+      transition: all 0.16s ease;
+    }
+
+    .size-select:hover,
+    .size-select:focus {
+      background: rgba(51, 65, 85, 0.95);
+      border-color: rgba(56, 189, 248, 0.5);
+    }
+
+    .size-select option {
+      background: #0f172a;
+      color: #f1f5f9;
+    }
+
+    .btn {
+      appearance: none;
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      background: rgba(30, 41, 59, 0.72);
+      color: #f1f5f9;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 14px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn:hover {
+      background: rgba(51, 65, 85, 0.9);
+      border-color: rgba(148, 163, 184, 0.4);
+      transform: translateY(-1px);
+    }
+
+    .btn:active {
+      transform: translateY(0);
+    }
+
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.85), rgba(59, 130, 246, 0.85));
+      border-color: rgba(125, 211, 252, 0.4);
+      color: #fff;
+    }
+
+    .btn-primary:hover {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 1), rgba(59, 130, 246, 1));
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.35);
+    }
+
+    /* Bottom Legend */
+    .hud-bottom {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      pointer-events: none;
+      z-index: 10;
+      max-width: calc(100vw - 32px);
+    }
+
+    .legend {
+      background: rgba(15, 23, 42, 0.56);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(148, 163, 184, 0.15);
+      border-radius: 999px;
+      padding: 8px 18px;
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      justify-content: center;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.32);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: #cbd5e1;
+      white-space: nowrap;
+    }
+
+    .kbd {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 5px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      color: #f8fafc;
+    }
+
+    .kbd.v-slice {
+      border-color: rgba(245, 158, 11, 0.6);
+      color: #fcd34d;
+    }
+
+    .kbd.h-slice {
+      border-color: rgba(56, 189, 248, 0.6);
+      color: #7dd3fc;
+    }
+
+    .kbd.f-slice {
+      border-color: rgba(244, 244, 245, 0.55);
+      color: #f8fafc;
+    }
+
+    .swatch {
+      width: 8px;
+      height: 8px;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .swatch-v { background: #f59e0b; box-shadow: 0 0 6px rgba(245, 158, 11, 0.7); }
+    .swatch-h { background: #38bdf8; box-shadow: 0 0 6px rgba(56, 189, 248, 0.7); }
+
+    /* Solved Overlay */
+    .solved-overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(6, 9, 16, 0.45);
+      z-index: 30;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.28s ease;
+    }
+
+    .solved-overlay.visible {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .solved-modal {
+      background: linear-gradient(160deg, rgba(15, 23, 42, 0.94), rgba(11, 16, 27, 0.96));
+      border: 1px solid rgba(74, 222, 128, 0.35);
+      border-radius: 20px;
+      padding: 28px 36px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), 0 0 40px rgba(74, 222, 128, 0.14);
+      transform: scale(0.92);
+      transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      max-width: 90vw;
+    }
+
+    .solved-overlay.visible .solved-modal {
+      transform: scale(1);
+    }
+
+    .solved-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: #4ade80;
+      background: rgba(74, 222, 128, 0.12);
+      border: 1px solid rgba(74, 222, 128, 0.3);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 10px;
+    }
+
+    .solved-title {
+      font-size: 32px;
+      font-weight: 700;
+      color: #f8fafc;
+      margin-bottom: 18px;
+      letter-spacing: -0.02em;
+    }
+
+    .solved-stats {
+      display: flex;
+      justify-content: center;
+      gap: 28px;
+      margin-bottom: 24px;
+    }
+
+    .solved-stat-val {
+      font-family: 'JetBrains Mono', monospace;
+      font-size: 26px;
+      font-weight: 700;
+      color: #38bdf8;
+    }
+
+    .solved-stat-lbl {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: #94a3b8;
+      margin-top: 2px;
+    }
+
+    @media (max-width: 640px) {
+      .hud-top {
+        top: 12px;
+        left: 12px;
+        right: 12px;
+      }
+      .brand-card {
+        display: none;
+      }
+      .stats-card {
+        padding: 8px 12px;
+        gap: 12px;
+      }
+      .stat-value {
+        font-size: 16px;
+      }
+      .legend {
+        border-radius: 14px;
+        padding: 8px 12px;
+        gap: 8px;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="canvas-container"></div>
+
+  <!-- Minimal Floating HUD -->
+  <div class="hud-top">
+    <div class="brand-card">
+      <div class="brand-title">
+        <span class="brand-dot"></span>
+        <span>Glass Cube 3D</span>
+      </div>
+      <div id="brand-sub" class="brand-sub">Translucent 3×3×3 Rubik's Cube</div>
+    </div>
+
+    <div class="stats-card">
+      <div class="stat-item">
+        <span class="stat-label">Time</span>
+        <span id="timer-display" class="stat-value">00:00.00</span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-item">
+        <span class="stat-label">Best</span>
+        <span id="best-time-display" class="stat-value">--:--.--</span>
+      </div>
+      <div class="stat-divider"></div>
+      <div class="stat-item">
+        <span class="stat-label">Moves</span>
+        <span id="moves-display" class="stat-value">0</span>
+      </div>
+    </div>
+
+    <div class="actions-card">
+      <select id="cube-size-select" class="size-select" title="Choose cube size">
+        <option value="2">2×2×2</option>
+        <option value="3" selected>3×3×3</option>
+        <option value="4">4×4×4</option>
+        <option value="5">5×5×5</option>
+        <option value="6">6×6×6</option>
+        <option value="7">7×7×7</option>
+        <option value="8">8×8×8</option>
+        <option value="9">9×9×9</option>
+        <option value="10">10×10×10</option>
+        <option value="11">11×11×11</option>
+      </select>
+      <button id="btn-undo" class="btn" title="Undo last move" disabled>Undo</button>
+      <button id="btn-scramble" class="btn btn-primary" title="Scramble the cube">Scramble</button>
+    </div>
+  </div>
+
+  <!-- Control Legend -->
+  <div class="hud-bottom">
+    <div class="legend">
+      <div class="legend-item">Drag: Rotate View</div>
+      <div class="legend-item">Scroll: Zoom</div>
+      <div class="legend-item">
+        <span class="swatch swatch-v"></span>
+        <span class="kbd v-slice">W</span><span class="kbd v-slice">S</span> Vertical Slice
+      </div>
+      <div class="legend-item">
+        <span class="swatch swatch-h"></span>
+        <span class="kbd h-slice">A</span><span class="kbd h-slice">D</span> Horizontal Slice
+      </div>
+      <div class="legend-item">
+        <span class="kbd f-slice">Q</span><span class="kbd f-slice">E</span> Front Face
+      </div>
+    </div>
+  </div>
+
+  <!-- Celebratory Solved Overlay -->
+  <div id="solved-overlay" class="solved-overlay">
+    <div class="solved-modal">
+      <div class="solved-badge">Congratulations</div>
+      <div class="solved-title">SOLVED!</div>
+      <div class="solved-stats">
+        <div>
+          <div id="final-time" class="solved-stat-val">00:00.00</div>
+          <div class="solved-stat-lbl">Final Time</div>
+        </div>
+        <div>
+          <div id="final-moves" class="solved-stat-val">0</div>
+          <div class="solved-stat-lbl">Moves</div>
+        </div>
+      </div>
+      <button id="btn-close-solved" class="btn btn-primary" style="padding: 10px 22px; font-size: 13px;">Close</button>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      // ============================================================
+      // 1. CONSTANTS & CONFIGURATION
+      // ============================================================
+      let cubeSize = 3;
+      const CUBE_SPAN = 3.0; // Keep total cube footprint consistent across sizes
+      let cubieSpacing = CUBE_SPAN / cubeSize;
+      let cubieSize = cubieSpacing * 0.94;
+      let stickerSize = cubieSpacing * 0.78;
+      let stickerOffset = cubieSize / 2 + 0.008;
+      const ANIM_DURATION_MS = 55;
+      const BEST_TIME_STORAGE_PREFIX = 'glass_cube_3d_best_time_ms_';
+      // Translucent, vibrant Rubik's Cube sticker colors
+      const FACE_COLORS = {
+        px: { name: 'R', color: 0xef4444, normal: new THREE.Vector3(1, 0, 0) },   // Red (+X)
+        nx: { name: 'L', color: 0xf97316, normal: new THREE.Vector3(-1, 0, 0) },  // Orange (-X)
+        py: { name: 'U', color: 0xf8fafc, normal: new THREE.Vector3(0, 1, 0) },   // White (+Y)
+        ny: { name: 'D', color: 0xfacc15, normal: new THREE.Vector3(0, -1, 0) },  // Yellow (-Y)
+        pz: { name: 'F', color: 0x22c55e, normal: new THREE.Vector3(0, 0, 1) },   // Green (+Z)
+        nz: { name: 'B', color: 0x3b82f6, normal: new THREE.Vector3(0, 0, -1) }   // Blue (-Z)
+      };
+
+      // ============================================================
+      // 2. THREE.JS SCENE, CAMERA, RENDERER
+      // ============================================================
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+
+      const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 100);
+      let cameraDistance = 12.2;
+      const MIN_DISTANCE = 4.6;
+      const MAX_DISTANCE = 16.0;
+
+      // Initial angled isometric-like view
+      const initialPos = new THREE.Vector3(4.8, 3.8, 5.2).normalize().multiplyScalar(cameraDistance);
+      camera.position.copy(initialPos);
+      camera.lookAt(0, 0, 0);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.sortObjects = true;
+      container.appendChild(renderer.domElement);
+
+      // Subtle, crisp lighting for glass & stickers
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.72);
+      scene.add(ambientLight);
+
+      const keyLight = new THREE.DirectionalLight(0xffffff, 0.65);
+      keyLight.position.set(6, 10, 8);
+      scene.add(keyLight);
+
+      const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.35);
+      rimLight.position.set(-8, -4, -6);
+      scene.add(rimLight);
+
+      // ============================================================
+      // 3. CUBE CONSTRUCTION (26 TRANSLUCENT CUBIES + STICKERS)
+      // ============================================================
+      const cubeRoot = new THREE.Group();
+      scene.add(cubeRoot);
+
+      const pivotGroup = new THREE.Group();
+      scene.add(pivotGroup);
+
+      const cubies = [];
+      const stickerMeshes = [];
+
+      // Shared geometries & materials (rebuilt when cubeSize changes)
+      let cubieGeo = new THREE.BoxGeometry(cubieSize, cubieSize, cubieSize);
+      let cubieEdgesGeo = new THREE.EdgesGeometry(cubieGeo);
+      let stickerGeo = new THREE.PlaneGeometry(stickerSize, stickerSize);
+      let stickerBorderGeo = new THREE.EdgesGeometry(stickerGeo);
+
+      const cubieBodyMat = new THREE.MeshPhysicalMaterial({
+        color: 0x0f172a,
+        transparent: true,
+        opacity: 0.24,
+        roughness: 0.25,
+        metalness: 0.1,
+        depthWrite: false,
+        side: THREE.DoubleSide
+      });
+
+      const cubieEdgeMat = new THREE.LineBasicMaterial({
+        color: 0x64748b,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false
+      });
+
+      function createStickerMaterial(hexColor) {
+        return new THREE.MeshBasicMaterial({
+          color: hexColor,
+          transparent: false,
+          opacity: 1.0,
+          depthWrite: true,
+          side: THREE.DoubleSide
+        });
+      }
+
+      const stickerMaterials = {
+        px: createStickerMaterial(FACE_COLORS.px.color),
+        nx: createStickerMaterial(FACE_COLORS.nx.color),
+        py: createStickerMaterial(FACE_COLORS.py.color),
+        ny: createStickerMaterial(FACE_COLORS.ny.color),
+        pz: createStickerMaterial(FACE_COLORS.pz.color),
+        nz: createStickerMaterial(FACE_COLORS.nz.color)
+      };
+
+      const subtleStickerBorderMat = new THREE.LineBasicMaterial({
+        color: 0x0b101b,
+        transparent: true,
+        opacity: 0.35,
+        depthWrite: false
+      });
+
+      function buildCube() {
+        // Clear existing
+        while (cubeRoot.children.length > 0) {
+          cubeRoot.remove(cubeRoot.children[0]);
+        }
+        cubies.length = 0;
+        stickerMeshes.length = 0;
+
+        // Recompute spacing & geometries for current cubeSize
+        cubieSpacing = CUBE_SPAN / cubeSize;
+        cubieSize = cubieSpacing * 0.94;
+        stickerSize = cubieSpacing * 0.78;
+        stickerOffset = cubieSize / 2 + Math.max(0.004, cubieSpacing * 0.01);
+
+        cubieGeo.dispose();
+        cubieEdgesGeo.dispose();
+        stickerGeo.dispose();
+        stickerBorderGeo.dispose();
+
+        cubieGeo = new THREE.BoxGeometry(cubieSize, cubieSize, cubieSize);
+        cubieEdgesGeo = new THREE.EdgesGeometry(cubieGeo);
+        stickerGeo = new THREE.PlaneGeometry(stickerSize, stickerSize);
+        stickerBorderGeo = new THREE.EdgesGeometry(stickerGeo);
+
+        // Update hover highlight geometries to match new slice thickness & sticker size
+        const newSliceOutlineGeo = new THREE.EdgesGeometry(
+          new THREE.BoxGeometry(CUBE_SPAN + 0.06, CUBE_SPAN + 0.06, cubieSpacing + 0.04)
+        );
+        vSliceOutline.geometry.dispose();
+        hSliceOutline.geometry.dispose();
+        vSliceOutline.geometry = newSliceOutlineGeo;
+        hSliceOutline.geometry = newSliceOutlineGeo.clone();
+
+        const newHoveredStickerGeo = new THREE.EdgesGeometry(
+          new THREE.PlaneGeometry(stickerSize + cubieSpacing * 0.05, stickerSize + cubieSpacing * 0.05)
+        );
+        hoveredStickerOutline.geometry.dispose();
+        hoveredStickerOutline.geometry = newHoveredStickerGeo;
+
+        const maxIdx = cubeSize - 1;
+        const half = maxIdx / 2;
+
+        for (let ix = 0; ix < cubeSize; ix++) {
+          for (let iy = 0; iy < cubeSize; iy++) {
+            for (let iz = 0; iz < cubeSize; iz++) {
+              const isOuter =
+                ix === 0 || ix === maxIdx ||
+                iy === 0 || iy === maxIdx ||
+                iz === 0 || iz === maxIdx;
+              if (!isOuter) continue;
+
+              const x = (ix - half) * cubieSpacing;
+              const y = (iy - half) * cubieSpacing;
+              const z = (iz - half) * cubieSpacing;
+
+              const cubie = new THREE.Group();
+              cubie.position.set(x, y, z);
+              cubie.userData = {
+                home: new THREE.Vector3(ix, iy, iz),
+                grid: new THREE.Vector3(ix, iy, iz)
+              };
+
+              // Translucent frosted body
+              const body = new THREE.Mesh(cubieGeo, cubieBodyMat);
+              body.renderOrder = 1;
+              cubie.add(body);
+
+              const edges = new THREE.LineSegments(cubieEdgesGeo, cubieEdgeMat);
+              edges.renderOrder = 2;
+              cubie.add(edges);
+
+              // Add stickers on outer faces
+              const faces = [];
+              if (ix === maxIdx) faces.push('px');
+              if (ix === 0) faces.push('nx');
+              if (iy === maxIdx) faces.push('py');
+              if (iy === 0) faces.push('ny');
+              if (iz === maxIdx) faces.push('pz');
+              if (iz === 0) faces.push('nz');
+
+              for (const key of faces) {
+                const info = FACE_COLORS[key];
+                const sticker = new THREE.Mesh(stickerGeo, stickerMaterials[key]);
+                sticker.renderOrder = 3;
+
+                // Orient & place sticker
+                sticker.position.copy(info.normal).multiplyScalar(stickerOffset);
+                sticker.lookAt(info.normal.clone().multiplyScalar(2));
+
+                const border = new THREE.LineSegments(stickerBorderGeo, subtleStickerBorderMat);
+                border.renderOrder = 4;
+                sticker.add(border);
+
+                // Metadata for raycasting & solved check
+                sticker.userData = {
+                  cubie: cubie,
+                  colorKey: key,
+                  localNormal: info.normal.clone()
+                };
+
+                cubie.add(sticker);
+                stickerMeshes.push(sticker);
+              }
+
+              cubeRoot.add(cubie);
+              cubies.push(cubie);
+            }
+          }
+        }
+      }
+
+      // ============================================================
+      // 4. HOVER LAYER HIGHLIGHT OUTLINES
+      // ============================================================
+      const highlightGroup = new THREE.Group();
+      scene.add(highlightGroup);
+
+      // Clean wireframe box outlines for vertical (amber) and horizontal (cyan) slices
+      const sliceOutlineGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(CUBE_SPAN + 0.06, CUBE_SPAN + 0.06, cubieSpacing + 0.04));
+
+      const vOutlineMat = new THREE.LineBasicMaterial({
+        color: 0xf59e0b, // Amber/Orange for Vertical slice (W/S)
+        transparent: true,
+        opacity: 0.92,
+        depthTest: true
+      });
+      const vSliceOutline = new THREE.LineSegments(sliceOutlineGeo, vOutlineMat);
+      vSliceOutline.renderOrder = 10;
+      vSliceOutline.visible = false;
+      highlightGroup.add(vSliceOutline);
+
+      const hOutlineMat = new THREE.LineBasicMaterial({
+        color: 0x38bdf8, // Cyan/Blue for Horizontal slice (A/D)
+        transparent: true,
+        opacity: 0.92,
+        depthTest: true
+      });
+      const hSliceOutline = new THREE.LineSegments(sliceOutlineGeo.clone(), hOutlineMat);
+      hSliceOutline.renderOrder = 10;
+      hSliceOutline.visible = false;
+      highlightGroup.add(hSliceOutline);
+
+      // Highlight border for the specific hovered sticker
+      const hoveredStickerOutlineGeo = new THREE.EdgesGeometry(new THREE.PlaneGeometry(stickerSize + 0.05, stickerSize + 0.05));
+      const hoveredStickerOutlineMat = new THREE.LineBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.98
+      });
+      const hoveredStickerOutline = new THREE.LineSegments(hoveredStickerOutlineGeo, hoveredStickerOutlineMat);
+      hoveredStickerOutline.renderOrder = 11;
+      hoveredStickerOutline.visible = false;
+      highlightGroup.add(hoveredStickerOutline);
+
+      // Helper to convert world position to integer slice index (0 .. cubeSize - 1)
+      function posToGridCoord(worldVal) {
+        const half = (cubeSize - 1) / 2;
+        return Math.round(worldVal / cubieSpacing + half);
+      }
+
+      // Helper to convert integer slice index (0 .. cubeSize - 1) to world coordinate
+      function gridCoordToPos(idx) {
+        const half = (cubeSize - 1) / 2;
+        return (idx - half) * cubieSpacing;
+      }
+
+      // Helper to orient a slice outline perpendicular to a cardinal axis at slice index `sliceIdx`
+      function positionSliceOutline(mesh, axis, sliceIdx) {
+        const coord = gridCoordToPos(sliceIdx);
+        mesh.position.set(0, 0, 0);
+        mesh.quaternion.identity();
+
+        if (Math.abs(axis.x) > 0.5) {
+          mesh.position.x = coord;
+          mesh.rotation.y = Math.PI / 2;
+        } else if (Math.abs(axis.y) > 0.5) {
+          mesh.position.y = coord;
+          mesh.rotation.x = Math.PI / 2;
+        } else {
+          mesh.position.z = coord;
+        }
+        mesh.visible = true;
+      }
+
+      // Snap any vector to the nearest world cardinal axis (±X, ±Y, ±Z)
+      const CARDINAL_AXES = [
+        new THREE.Vector3(1, 0, 0),
+        new THREE.Vector3(-1, 0, 0),
+        new THREE.Vector3(0, 1, 0),
+        new THREE.Vector3(0, -1, 0),
+        new THREE.Vector3(0, 0, 1),
+        new THREE.Vector3(0, 0, -1)
+      ];
+
+      function snapToCardinal(vec, excludeAxis = null) {
+        let best = CARDINAL_AXES[0];
+        let maxDot = -Infinity;
+        for (const a of CARDINAL_AXES) {
+          if (excludeAxis && Math.abs(a.dot(excludeAxis)) > 0.5) continue;
+          const d = vec.dot(a);
+          if (d > maxDot) {
+            maxDot = d;
+            best = a;
+          }
+        }
+        return best.clone();
+      }
+
+      // Hover state
+      let hoverState = null; // { sticker, cubie, nAxis, hAxis, vAxis }
+
+      function clearHover() {
+        hoverState = null;
+        vSliceOutline.visible = false;
+        hSliceOutline.visible = false;
+        hoveredStickerOutline.visible = false;
+        container.classList.remove('hovering-sticker');
+      }
+
+      const raycaster = new THREE.Raycaster();
+      const pointerNDC = new THREE.Vector2();
+
+      function updateHoverFromPointer(clientX, clientY) {
+        if (isDragging || isAnimating) {
+          clearHover();
+          return;
+        }
+
+        const rect = renderer.domElement.getBoundingClientRect();
+        pointerNDC.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+        pointerNDC.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hits = raycaster.intersectObjects(stickerMeshes, false);
+
+        if (hits.length === 0) {
+          clearHover();
+          return;
+        }
+
+        const hit = hits[0];
+        const sticker = hit.object;
+        const cubie = sticker.userData.cubie;
+
+        // World normal of the hovered sticker face
+        const worldNormal = sticker.userData.localNormal.clone()
+          .applyQuaternion(cubie.getWorldQuaternion(new THREE.Quaternion()))
+          .normalize();
+
+        // Ignore the dark backside of a sticker (only hover front-facing stickers)
+        const toCamera = camera.position.clone().sub(hit.point).normalize();
+        if (worldNormal.dot(toCamera) <= 0) {
+          clearHover();
+          return;
+        }
+
+        const nAxis = snapToCardinal(worldNormal);
+
+        // Camera right & up vectors in world space
+        const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
+        const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).normalize();
+
+        // Project onto plane perpendicular to nAxis and snap to cardinal axes
+        const hAxis = snapToCardinal(camRight, nAxis);
+        const vAxis = snapToCardinal(camUp, nAxis);
+
+        // Ensure hAxis and vAxis are orthogonal
+        let finalVAxis = vAxis;
+        if (Math.abs(hAxis.dot(vAxis)) > 0.5) {
+          finalVAxis = snapToCardinal(new THREE.Vector3().crossVectors(nAxis, hAxis));
+        }
+
+        hoverState = {
+          sticker,
+          cubie,
+          nAxis,
+          hAxis,
+          vAxis: finalVAxis
+        };
+
+        // Vertical slice (W/S) is perpendicular to hAxis
+        const vSliceIdx = posToGridCoord(cubie.position.dot(hAxis));
+        positionSliceOutline(vSliceOutline, hAxis, vSliceIdx);
+
+        // Horizontal slice (A/D) is perpendicular to finalVAxis
+        const hSliceIdx = posToGridCoord(cubie.position.dot(finalVAxis));
+        positionSliceOutline(hSliceOutline, finalVAxis, hSliceIdx);
+
+        // Highlight the hovered sticker itself
+        const stickerWorldPos = new THREE.Vector3();
+        sticker.getWorldPosition(stickerWorldPos);
+        hoveredStickerOutline.position.copy(stickerWorldPos).addScaledVector(nAxis, 0.014);
+        hoveredStickerOutline.quaternion.copy(sticker.getWorldQuaternion(new THREE.Quaternion()));
+        hoveredStickerOutline.visible = true;
+
+        container.classList.add('hovering-sticker');
+      }
+
+      // ============================================================
+      // 5. UNLIMITED QUATERNION CAMERA ROTATION & ZOOM
+      // ============================================================
+      let isDragging = false;
+      let prevX = 0;
+      let prevY = 0;
+      let lastPointerX = 0;
+      let lastPointerY = 0;
+
+      function rotateCameraByDelta(dx, dy) {
+        const sensitivity = 0.0068;
+
+        const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
+        const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).normalize();
+
+        const qYaw = new THREE.Quaternion().setFromAxisAngle(camUp, -dx * sensitivity);
+        const qPitch = new THREE.Quaternion().setFromAxisAngle(camRight, -dy * sensitivity);
+        const deltaQ = new THREE.Quaternion().multiplyQuaternions(qYaw, qPitch);
+
+        camera.position.applyQuaternion(deltaQ);
+        camera.up.applyQuaternion(deltaQ).normalize();
+        camera.lookAt(0, 0, 0);
+      }
+
+      renderer.domElement.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        isDragging = true;
+        prevX = e.clientX;
+        prevY = e.clientY;
+        container.classList.add('dragging');
+        clearHover();
+      });
+
+      window.addEventListener('pointermove', (e) => {
+        lastPointerX = e.clientX;
+        lastPointerY = e.clientY;
+
+        if (isDragging) {
+          const dx = e.clientX - prevX;
+          const dy = e.clientY - prevY;
+          prevX = e.clientX;
+          prevY = e.clientY;
+          rotateCameraByDelta(dx, dy);
+        } else {
+          updateHoverFromPointer(e.clientX, e.clientY);
+        }
+      });
+
+      window.addEventListener('pointerup', () => {
+        if (isDragging) {
+          isDragging = false;
+          container.classList.remove('dragging');
+          updateHoverFromPointer(lastPointerX, lastPointerY);
+        }
+      });
+
+      renderer.domElement.addEventListener('pointerleave', () => {
+        if (!isDragging) clearHover();
+      });
+
+      renderer.domElement.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        cameraDistance = Math.min(MAX_DISTANCE, Math.max(MIN_DISTANCE, cameraDistance + e.deltaY * 0.004));
+        camera.position.normalize().multiplyScalar(cameraDistance);
+        camera.lookAt(0, 0, 0);
+      }, { passive: false });
+
+      // ============================================================
+      // 6. TIMER & GAME STATE
+      // ============================================================
+      const timerDisplay = document.getElementById('timer-display');
+      const bestTimeDisplay = document.getElementById('best-time-display');
+      const movesDisplay = document.getElementById('moves-display');
+      const brandSubEl = document.getElementById('brand-sub');
+      const cubeSizeSelect = document.getElementById('cube-size-select');
+      const solvedOverlay = document.getElementById('solved-overlay');
+      const finalTimeEl = document.getElementById('final-time');
+      const finalMovesEl = document.getElementById('final-moves');
+      const btnUndo = document.getElementById('btn-undo');
+
+      let timerRunning = false;
+      let timerStartTime = 0;
+      let elapsedMs = 0;
+      let bestTimeMs = null;
+      let moveCount = 0;
+      let isScrambled = false;
+      let isSolvedState = false;
+      const moveHistory = [];
+
+      function getBestTimeStorageKey(size) {
+        return `${BEST_TIME_STORAGE_PREFIX}${size}`;
+      }
+
+      function loadBestTimeForSize(size) {
+        bestTimeMs = null;
+        try {
+          const storedBest = localStorage.getItem(getBestTimeStorageKey(size));
+          if (storedBest !== null) {
+            const parsed = Number(storedBest);
+            if (Number.isFinite(parsed) && parsed > 0) {
+              bestTimeMs = parsed;
+            }
+          }
+        } catch (err) {
+          // Ignore storage errors
+        }
+      }
+
+      function saveBestTimeForSize(size, ms) {
+        try {
+          localStorage.setItem(getBestTimeStorageKey(size), String(ms));
+        } catch (err) {
+          // Ignore storage errors
+        }
+      }
+
+      // Load saved best time for default size
+      loadBestTimeForSize(cubeSize);
+
+      function updateHUD() {
+        timerDisplay.textContent = formatTime(elapsedMs);
+        bestTimeDisplay.textContent = bestTimeMs !== null ? formatTime(bestTimeMs) : '--:--.--';
+        movesDisplay.textContent = String(moveCount);
+        brandSubEl.textContent = `Translucent ${cubeSize}×${cubeSize}×${cubeSize} Rubik's Cube`;
+        timerDisplay.classList.toggle('running', timerRunning);
+        timerDisplay.classList.toggle('solved', isSolvedState && !timerRunning);
+        btnUndo.disabled = moveHistory.length === 0 || isSolvedState;
+      }
+
+      // Format milliseconds as MM:SS.cc
+      function formatTime(ms) {
+        const totalCentiseconds = Math.floor(Math.max(0, ms) / 10);
+        const cs = totalCentiseconds % 100;
+        const totalSeconds = Math.floor(totalCentiseconds / 100);
+        const secs = totalSeconds % 60;
+        const mins = Math.floor(totalSeconds / 60);
+        return (
+          String(mins).padStart(2, '0') + ':' +
+          String(secs).padStart(2, '0') + '.' +
+          String(cs).padStart(2, '0')
+        );
+      }
+
+      function startTimerIfNeeded() {
+        if (!timerRunning && isScrambled && !isSolvedState) {
+          timerRunning = true;
+          timerStartTime = performance.now() - elapsedMs;
+          updateHUD();
+        }
+      }
+
+      function stopTimer() {
+        if (timerRunning) {
+          elapsedMs = performance.now() - timerStartTime;
+          timerRunning = false;
+          updateHUD();
+        }
+      }
+
+      function resetStats() {
+        timerRunning = false;
+        elapsedMs = 0;
+        moveCount = 0;
+        moveHistory.length = 0;
+        isSolvedState = false;
+        solvedOverlay.classList.remove('visible');
+        updateHUD();
+      }
+
+      // ============================================================
+      // 7. SLICE ROTATION ENGINE (SMOOTH ANIMATION + SNAP)
+      // ============================================================
+      let isAnimating = false;
+      const moveQueue = [];
+
+      function getSliceCubies(axis, sliceIdx) {
+        return cubies.filter((c) => posToGridCoord(c.position.dot(axis)) === sliceIdx);
+      }
+
+      function snapCubieTransform(cubie) {
+        cubie.position.set(
+          gridCoordToPos(posToGridCoord(cubie.position.x)),
+          gridCoordToPos(posToGridCoord(cubie.position.y)),
+          gridCoordToPos(posToGridCoord(cubie.position.z))
+        );
+        const euler = new THREE.Euler().setFromQuaternion(cubie.quaternion, 'XYZ');
+        const snap = (v) => Math.round(v / (Math.PI / 2)) * (Math.PI / 2);
+        cubie.rotation.set(snap(euler.x), snap(euler.y), snap(euler.z));
+        cubie.updateMatrixWorld();
+      }
+
+      function applySliceMoveInstant(axis, coord, angle) {
+        const slice = getSliceCubies(axis, coord);
+        pivotGroup.rotation.set(0, 0, 0);
+        pivotGroup.quaternion.identity();
+        pivotGroup.updateMatrixWorld();
+
+        for (const c of slice) {
+          pivotGroup.attach(c);
+        }
+
+        const q = new THREE.Quaternion().setFromAxisAngle(axis, angle);
+        pivotGroup.quaternion.copy(q);
+        pivotGroup.updateMatrixWorld();
+
+        for (const c of slice) {
+          cubeRoot.attach(c);
+          snapCubieTransform(c);
+        }
+
+        pivotGroup.rotation.set(0, 0, 0);
+        pivotGroup.quaternion.identity();
+      }
+
+      function checkSolved() {
+        const faceBuckets = {
+          px: new Set(),
+          nx: new Set(),
+          py: new Set(),
+          ny: new Set(),
+          pz: new Set(),
+          nz: new Set()
+        };
+
+        const tmpQ = new THREE.Quaternion();
+        const tmpN = new THREE.Vector3();
+
+        for (const sticker of stickerMeshes) {
+          const cubie = sticker.userData.cubie;
+          cubie.getWorldQuaternion(tmpQ);
+          tmpN.copy(sticker.userData.localNormal).applyQuaternion(tmpQ).normalize();
+
+          let bucketKey = null;
+          if (tmpN.x > 0.8) bucketKey = 'px';
+          else if (tmpN.x < -0.8) bucketKey = 'nx';
+          else if (tmpN.y > 0.8) bucketKey = 'py';
+          else if (tmpN.y < -0.8) bucketKey = 'ny';
+          else if (tmpN.z > 0.8) bucketKey = 'pz';
+          else if (tmpN.z < -0.8) bucketKey = 'nz';
+
+          if (!bucketKey) return false;
+          faceBuckets[bucketKey].add(sticker.userData.colorKey);
+        }
+
+        for (const key in faceBuckets) {
+          if (faceBuckets[key].size !== 1) return false;
+        }
+        return true;
+      }
+
+      function enqueueMove(axis, coord, angle, isPlayerMove = true, isUndo = false) {
+        if (moveQueue.length > 3) return;
+        moveQueue.push({ axis: axis.clone(), coord, angle, isPlayerMove, isUndo });
+        processQueue();
+      }
+
+      function undoLastMove() {
+        if (isAnimating || isSolvedState || moveHistory.length === 0) return;
+        const lastMove = moveHistory.pop();
+        enqueueMove(lastMove.axis, lastMove.coord, -lastMove.angle, true, true);
+      }
+
+      function processQueue() {
+        if (isAnimating || moveQueue.length === 0) return;
+
+        const move = moveQueue.shift();
+        isAnimating = true;
+        clearHover();
+
+        if (move.isPlayerMove) {
+          startTimerIfNeeded();
+          moveCount += 1;
+          if (!move.isUndo) {
+            moveHistory.push({
+              axis: move.axis.clone(),
+              coord: move.coord,
+              angle: move.angle
+            });
+          }
+          updateHUD();
+        }
+
+        const slice = getSliceCubies(move.axis, move.coord);
+        pivotGroup.rotation.set(0, 0, 0);
+        pivotGroup.quaternion.identity();
+        pivotGroup.updateMatrixWorld();
+
+        for (const c of slice) {
+          pivotGroup.attach(c);
+        }
+
+        const startTime = performance.now();
+        const qTarget = new THREE.Quaternion();
+
+        function step(now) {
+          const t = Math.min(1, (now - startTime) / ANIM_DURATION_MS);
+          // Smooth cubic ease-out
+          const eased = 1 - Math.pow(1 - t, 3);
+          qTarget.setFromAxisAngle(move.axis, move.angle * eased);
+          pivotGroup.quaternion.copy(qTarget);
+
+          if (t < 1) {
+            requestAnimationFrame(step);
+          } else {
+            pivotGroup.updateMatrixWorld();
+            for (const c of slice) {
+              cubeRoot.attach(c);
+              snapCubieTransform(c);
+            }
+            pivotGroup.rotation.set(0, 0, 0);
+            pivotGroup.quaternion.identity();
+            isAnimating = false;
+
+            if (move.isPlayerMove && isScrambled && checkSolved()) {
+              isSolvedState = true;
+              isScrambled = false;
+              stopTimer();
+              if (bestTimeMs === null || elapsedMs < bestTimeMs) {
+                bestTimeMs = elapsedMs;
+                saveBestTimeForSize(cubeSize, bestTimeMs);
+                updateHUD();
+              }
+              finalTimeEl.textContent = formatTime(elapsedMs);
+              finalMovesEl.textContent = String(moveCount);
+              solvedOverlay.classList.add('visible');
+            }
+
+            if (moveQueue.length > 0) {
+              processQueue();
+            } else if (!isDragging) {
+              updateHoverFromPointer(lastPointerX, lastPointerY);
+            }
+          }
+        }
+
+        requestAnimationFrame(step);
+      }
+
+      // ============================================================
+      // 8. KEYBOARD CONTROLS (Q, W, E, A, S, D)
+      // ============================================================
+      window.addEventListener('keydown', (e) => {
+        if (e.repeat) return;
+        const key = e.key.toLowerCase();
+        if (!['q', 'w', 'e', 'a', 's', 'd'].includes(key)) return;
+        if (!hoverState || isAnimating || isSolvedState) return;
+
+        const { cubie, nAxis, hAxis, vAxis } = hoverState;
+        const HALF_PI = Math.PI / 2;
+
+        if (key === 'w' || key === 's') {
+          // Vertical slice containing hovered piece, rotating around hAxis
+          const sliceIdx = posToGridCoord(cubie.position.dot(hAxis));
+          const sign = Math.sign(new THREE.Vector3().crossVectors(hAxis, nAxis).dot(vAxis)) || 1;
+          const dir = key === 'w' ? sign : -sign;
+          enqueueMove(hAxis, sliceIdx, dir * HALF_PI, true);
+        } else if (key === 'a' || key === 'd') {
+          // Horizontal slice containing hovered piece, rotating around vAxis
+          const sliceIdx = posToGridCoord(cubie.position.dot(vAxis));
+          const sign = Math.sign(new THREE.Vector3().crossVectors(vAxis, nAxis).dot(hAxis)) || 1;
+          const dir = key === 'd' ? sign : -sign;
+          enqueueMove(vAxis, sliceIdx, dir * HALF_PI, true);
+        } else if (key === 'q' || key === 'e') {
+          // Front face containing hovered sticker, rotating around nAxis
+          const sliceIdx = posToGridCoord(cubie.position.dot(nAxis));
+          const dir = key === 'q' ? 1 : -1;
+          enqueueMove(nAxis, sliceIdx, dir * HALF_PI, true);
+        }
+      });
+
+      // ============================================================
+      // 9. SCRAMBLE & SIZE SELECTION
+      // ============================================================
+      function scrambleCube() {
+        moveQueue.length = 0;
+        isAnimating = false;
+        buildCube();
+        resetStats();
+
+        const axes = [
+          new THREE.Vector3(1, 0, 0),
+          new THREE.Vector3(0, 1, 0),
+          new THREE.Vector3(0, 0, 1)
+        ];
+        const scrambleCount = Math.max(16, Math.min(60, cubeSize * 8));
+        let lastAxisIdx = -1;
+
+        for (let i = 0; i < scrambleCount; i++) {
+          let axisIdx;
+          do {
+            axisIdx = Math.floor(Math.random() * 3);
+          } while (axisIdx === lastAxisIdx);
+          lastAxisIdx = axisIdx;
+
+          const sliceIdx = Math.floor(Math.random() * cubeSize);
+          const angle = Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2;
+          applySliceMoveInstant(axes[axisIdx], sliceIdx, angle);
+        }
+
+        isScrambled = true;
+        isSolvedState = false;
+        updateHoverFromPointer(lastPointerX, lastPointerY);
+      }
+
+      cubeSizeSelect.addEventListener('change', (e) => {
+        const nextSize = parseInt(e.target.value, 10);
+        if (!Number.isInteger(nextSize) || nextSize < 2 || nextSize > 11) return;
+        cubeSize = nextSize;
+        loadBestTimeForSize(cubeSize);
+        scrambleCube();
+      });
+      document.getElementById('btn-undo').addEventListener('click', undoLastMove);
+      document.getElementById('btn-scramble').addEventListener('click', scrambleCube);
+      document.getElementById('btn-close-solved').addEventListener('click', () => {
+        solvedOverlay.classList.remove('visible');
+      });
+
+      // ============================================================
+      // 10. RESIZE & MAIN RENDER LOOP
+      // ============================================================
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      function animate() {
+        requestAnimationFrame(animate);
+
+        if (timerRunning) {
+          elapsedMs = performance.now() - timerStartTime;
+          timerDisplay.textContent = formatTime(elapsedMs);
+        }
+
+        renderer.render(scene, camera);
+      }
+
+      // Initialize cube scrambled on load
+      scrambleCube();
+      animate();
+    })();
+  </script>
+</body>
+</html>
