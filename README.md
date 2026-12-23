@@ -1,3 +1,3 @@
 Rubik's Cube game in a single HTML file, vibecoded in Gemini. Goes from 2x2x2 up to 11x11x11.<br>
-Controls should be intuitive to those who have flown aircrafts in PC games using a keyboard.<br>
+For controls, use your mouse to hover over a sticker, then use W/S for pitch, A/D for yaw, Q/E for rolling,<br>
 Play [here.](https://meisterkleist4r.github.io/cubepuzzle/)
