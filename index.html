@@ -34,6 +34,7 @@
       width: 100%;
       height: 100%;
       cursor: grab;
+      touch-action: none;
     }
 
     #canvas-container.dragging {
@@ -224,6 +225,11 @@
     .btn-primary:hover {
       background: linear-gradient(135deg, rgba(14, 165, 233, 1), rgba(59, 130, 246, 1));
       box-shadow: 0 4px 16px rgba(14, 165, 233, 0.35);
+    }
+
+    .btn[aria-pressed="true"] {
+      border-color: #7dd3fc;
+      box-shadow: inset 0 0 0 1px #7dd3fc;
     }
 
     /* Bottom Legend */
@@ -431,7 +437,7 @@
     </div>
 
     <div class="actions-card">
-      <select id="cube-size-select" class="size-select" title="Choose cube size">
+      <select id="cube-size-select" class="size-select" title="Choose cube size" autocomplete="off">
         <option value="2">2×2×2</option>
         <option value="3" selected>3×3×3</option>
         <option value="4">4×4×4</option>
@@ -443,6 +449,7 @@
         <option value="10">10×10×10</option>
         <option value="11">11×11×11</option>
       </select>
+      <button id="btn-colorblind" class="btn" title="Raised patterns on stickers" aria-pressed="false">Color Blind</button>
       <button id="btn-undo" class="btn" title="Undo last move" disabled>Undo</button>
       <button id="btn-scramble" class="btn btn-primary" title="Scramble the cube">Scramble</button>
     </div>
@@ -556,6 +563,8 @@
 
       const cubies = [];
       const stickerMeshes = [];
+      let buildId = 0;
+      let needsRender = true; // redraw only when something changed
 
       // Shared geometries & materials (rebuilt when cubeSize changes)
       let cubieGeo = new THREE.BoxGeometry(cubieSize, cubieSize, cubieSize);
@@ -563,7 +572,7 @@
       let stickerGeo = new THREE.PlaneGeometry(stickerSize, stickerSize);
       let stickerBorderGeo = new THREE.EdgesGeometry(stickerGeo);
 
-      const cubieBodyMat = new THREE.MeshPhysicalMaterial({
+      const cubieBodyMat = new THREE.MeshStandardMaterial({
         color: 0x0f172a,
         transparent: true,
         opacity: 0.24,
@@ -606,11 +615,78 @@
         depthWrite: false
       });
 
+      // ------------------------------------------------------------
+      // Color blind mode: raised patterns (white stays flat)
+      // Shapes are drawn on a 1 x 1 sticker and scaled per cube size.
+      // ------------------------------------------------------------
+      let colorBlindMode = false;
+      try {
+        colorBlindMode = localStorage.getItem('glass_cube_3d_colorblind') === '1';
+      } catch (err) {
+        // Ignore storage errors
+      }
+
+      function ringShape(x, y, radius, width) {
+        const shape = new THREE.Shape();
+        shape.absarc(x, y, radius + width / 2, 0, Math.PI * 2, false);
+        const hole = new THREE.Path();
+        hole.absarc(x, y, radius - width / 2, 0, Math.PI * 2, true);
+        shape.holes.push(hole);
+        return shape;
+      }
+
+      function crossShape(a, h) {
+        const c = Math.SQRT1_2;
+        const points = [[a, h], [h, h], [h, a], [-h, a], [-h, h], [-a, h],
+          [-a, -h], [-h, -h], [-h, -a], [h, -a], [h, -h], [a, -h]];
+        return new THREE.Shape(points.map(([x, y]) => new THREE.Vector2((x - y) * c, (x + y) * c)));
+      }
+
+      function starPoints(tip, inner) {
+        return [[tip, 0], [inner, inner], [0, tip], [-inner, inner],
+          [-tip, 0], [-inner, -inner], [0, -tip], [inner, -inner]]
+          .map(([x, y]) => new THREE.Vector2(x, y));
+      }
+
+      const starShape = new THREE.Shape(starPoints(0.45, 0.11));
+      starShape.holes.push(new THREE.Path(starPoints(0.35, 0.07)));
+
+      const reliefShapes = {
+        nx: ringShape(0, 0, 0.32, 0.055),              // Orange: large circle
+        pz: crossShape(0.44, 0.03),                    // Green: X
+        nz: starShape,                                 // Blue: four-point star
+        px: [[-1, -1], [-1, 1], [1, -1], [1, 1]]       // Red: four small circles
+          .map(([x, y]) => ringShape(x * 0.31, y * 0.31, 0.08, 0.05)),
+        ny: ringShape(0, 0, 0.08, 0.05)                // Yellow: one small circle
+      };
+
+      const reliefGeos = {};
+      for (const key in reliefShapes) {
+        reliefGeos[key] = new THREE.ExtrudeGeometry(reliefShapes[key], {
+          depth: 0.06,
+          bevelEnabled: false,
+          curveSegments: 16
+        });
+      }
+
+      // [top of the ridge, side walls]: lighter walls make the height visible
+      const reliefMats = [
+        new THREE.MeshLambertMaterial({ color: 0x0b101b }),
+        new THREE.MeshLambertMaterial({ color: 0x64748b })
+      ];
+
       function buildCube() {
         // Clear existing
         while (cubeRoot.children.length > 0) {
           cubeRoot.remove(cubeRoot.children[0]);
         }
+        // Also drop any slice that was mid-turn, and cancel its animation
+        while (pivotGroup.children.length > 0) {
+          pivotGroup.remove(pivotGroup.children[0]);
+        }
+        pivotGroup.quaternion.identity();
+        buildId++;
+        needsRender = true;
         cubies.length = 0;
         stickerMeshes.length = 0;
 
@@ -705,6 +781,16 @@
                   colorKey: key,
                   localNormal: info.normal.clone()
                 };
+
+                if (reliefGeos[key]) {
+                  const relief = new THREE.Mesh(reliefGeos[key], reliefMats);
+                  relief.scale.setScalar(stickerSize);
+                  relief.position.z = 0.001;
+                  relief.renderOrder = 4;
+                  relief.visible = colorBlindMode;
+                  sticker.add(relief);
+                  sticker.userData.relief = relief;
+                }
 
                 cubie.add(sticker);
                 stickerMeshes.push(sticker);
@@ -819,6 +905,7 @@
 
       function clearHover() {
         hoverState = null;
+        needsRender = true;
         vSliceOutline.visible = false;
         hSliceOutline.visible = false;
         hoveredStickerOutline.visible = false;
@@ -902,6 +989,7 @@
         hoveredStickerOutline.visible = true;
 
         container.classList.add('hovering-sticker');
+        needsRender = true;
       }
 
       // ============================================================
@@ -926,6 +1014,7 @@
         camera.position.applyQuaternion(deltaQ);
         camera.up.applyQuaternion(deltaQ).normalize();
         camera.lookAt(0, 0, 0);
+        needsRender = true;
       }
 
       renderer.domElement.addEventListener('pointerdown', (e) => {
@@ -952,13 +1041,15 @@
         }
       });
 
-      window.addEventListener('pointerup', () => {
+      function endDrag() {
         if (isDragging) {
           isDragging = false;
           container.classList.remove('dragging');
           updateHoverFromPointer(lastPointerX, lastPointerY);
         }
-      });
+      }
+      window.addEventListener('pointerup', endDrag);
+      window.addEventListener('pointercancel', endDrag);
 
       renderer.domElement.addEventListener('pointerleave', () => {
         if (!isDragging) clearHover();
@@ -969,6 +1060,7 @@
         cameraDistance = Math.min(MAX_DISTANCE, Math.max(MIN_DISTANCE, cameraDistance + e.deltaY * 0.004));
         camera.position.normalize().multiplyScalar(cameraDistance);
         camera.lookAt(0, 0, 0);
+        needsRender = true;
       }, { passive: false });
 
       // ============================================================
@@ -1198,7 +1290,11 @@
         const startTime = performance.now();
         const qTarget = new THREE.Quaternion();
 
+        const moveBuildId = buildId;
+
         function step(now) {
+          if (moveBuildId !== buildId) return; // cube was rebuilt
+          needsRender = true;
           const t = Math.min(1, (now - startTime) / ANIM_DURATION_MS);
           // Smooth cubic ease-out
           const eased = 1 - Math.pow(1 - t, 3);
@@ -1246,7 +1342,7 @@
       // 8. KEYBOARD CONTROLS (Q, W, E, A, S, D)
       // ============================================================
       window.addEventListener('keydown', (e) => {
-        if (e.repeat) return;
+        if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
         const key = e.key.toLowerCase();
         if (!['q', 'w', 'e', 'a', 's', 'd'].includes(key)) return;
         if (!hoverState || isAnimating || isSolvedState) return;
@@ -1308,6 +1404,22 @@
         updateHoverFromPointer(lastPointerX, lastPointerY);
       }
 
+      const btnColorBlind = document.getElementById('btn-colorblind');
+      btnColorBlind.setAttribute('aria-pressed', String(colorBlindMode));
+      btnColorBlind.addEventListener('click', () => {
+        colorBlindMode = !colorBlindMode;
+        btnColorBlind.setAttribute('aria-pressed', String(colorBlindMode));
+        for (const sticker of stickerMeshes) {
+          if (sticker.userData.relief) sticker.userData.relief.visible = colorBlindMode;
+        }
+        needsRender = true;
+        try {
+          localStorage.setItem('glass_cube_3d_colorblind', colorBlindMode ? '1' : '0');
+        } catch (err) {
+          // Ignore storage errors
+        }
+      });
+
       cubeSizeSelect.addEventListener('change', (e) => {
         const nextSize = parseInt(e.target.value, 10);
         if (!Number.isInteger(nextSize) || nextSize < 2 || nextSize > 11) return;
@@ -1328,17 +1440,23 @@
         camera.aspect = window.innerWidth / window.innerHeight;
         camera.updateProjectionMatrix();
         renderer.setSize(window.innerWidth, window.innerHeight);
+        needsRender = true;
       });
+      renderer.domElement.addEventListener('webglcontextrestored', () => { needsRender = true; });
 
       function animate() {
         requestAnimationFrame(animate);
 
         if (timerRunning) {
           elapsedMs = performance.now() - timerStartTime;
-          timerDisplay.textContent = formatTime(elapsedMs);
+          const text = formatTime(elapsedMs);
+          if (timerDisplay.textContent !== text) timerDisplay.textContent = text;
         }
 
-        renderer.render(scene, camera);
+        if (needsRender) {
+          needsRender = false;
+          renderer.render(scene, camera);
+        }
       }
 
       // Initialize cube scrambled on load
