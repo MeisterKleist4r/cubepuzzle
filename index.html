@@ -1437,7 +1437,7 @@
 
         function step(now) {
           if (viewTurn !== turn) return; // a newer turn took over
-          const t = Math.min(1, Math.max(0, (now - startTime) / 260));
+          const t = Math.min(1, Math.max(0, (now - startTime) / 100));
           placeCamera(from.clone().slerp(to, t * (2 - t)));
           if (t < 1) {
             requestAnimationFrame(step);
