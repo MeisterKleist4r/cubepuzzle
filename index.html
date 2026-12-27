@@ -459,7 +459,7 @@
   <div class="hud-bottom">
     <div class="legend">
       <div class="legend-item">Drag: Rotate View</div>
-      <div class="legend-item">Z: Free Look <span id="freelook-state">On</span></div>
+      <div class="legend-item">Y / Z: Free Look <span id="freelook-state">On</span></div>
       <div class="legend-item">Scroll: Zoom</div>
       <div class="legend-item">
         <span class="swatch swatch-v"></span>
@@ -1005,7 +1005,13 @@
 
       const DRAG_THRESHOLD = 30; // pixels before a drag counts as a turn
       let dragTurned = false;
-      let freeLook = true; // toggled with the Y key (Z on QWERTY)
+      let freeLook = true; // toggled with the Y key (Z on QWERTY), remembered between visits
+      try {
+        freeLook = localStorage.getItem('glass_cube_3d_freelook') !== '0';
+      } catch (err) {
+        // Ignore storage errors
+      }
+      document.getElementById('freelook-state').textContent = freeLook ? 'On' : 'Off';
       let freeDrag = false; // free look was on when the drag started
 
       function rotateCameraByDelta(dx, dy) {
@@ -1487,6 +1493,11 @@
         if (e.code === 'KeyZ') {
           freeLook = !freeLook;
           document.getElementById('freelook-state').textContent = freeLook ? 'On' : 'Off';
+          try {
+            localStorage.setItem('glass_cube_3d_freelook', freeLook ? '1' : '0');
+          } catch (err) {
+            // Ignore storage errors
+          }
           if (freeLook) viewTurn = null; // stop any easing
           else if (!isDragging) easeToView(nearestView(), 260); // tidy up the angle
           return;
