@@ -450,6 +450,7 @@
         <option value="11">11×11×11</option>
       </select>
       <button id="btn-colorblind" class="btn" title="Raised patterns on stickers" aria-pressed="false">Color Blind</button>
+      <button id="btn-freelook" class="btn" title="Toggle free rotation (X)" aria-pressed="true">Free Look</button>
       <button id="btn-undo" class="btn" title="Undo last move" disabled>Undo</button>
       <button id="btn-scramble" class="btn btn-primary" title="Scramble the cube">Scramble</button>
     </div>
@@ -1488,6 +1489,23 @@
         requestAnimationFrame(step);
       }
 
+      const btnFreeLook = document.getElementById('btn-freelook');
+      btnFreeLook.setAttribute('aria-pressed', String(freeLook));
+      btnFreeLook.addEventListener('click', toggleFreeLook);
+
+      function toggleFreeLook() {
+        freeLook = !freeLook;
+        btnFreeLook.setAttribute('aria-pressed', String(freeLook));
+        document.getElementById('freelook-state').textContent = freeLook ? 'On' : 'Off';
+        try {
+          localStorage.setItem('glass_cube_3d_freelook', freeLook ? '1' : '0');
+        } catch (err) {
+          // Ignore storage errors
+        }
+        if (freeLook) viewTurn = null; // stop any easing
+        else if (!isDragging) easeToView(nearestView(), 260); // tidy up the angle
+      }
+
       window.addEventListener('keydown', (e) => {
         // Ctrl+Z (Cmd+Z on macOS) follows the printed Z on any keyboard layout
         if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
@@ -1497,15 +1515,7 @@
         }
         if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
         if (e.code === 'KeyX') {
-          freeLook = !freeLook;
-          document.getElementById('freelook-state').textContent = freeLook ? 'On' : 'Off';
-          try {
-            localStorage.setItem('glass_cube_3d_freelook', freeLook ? '1' : '0');
-          } catch (err) {
-            // Ignore storage errors
-          }
-          if (freeLook) viewTurn = null; // stop any easing
-          else if (!isDragging) easeToView(nearestView(), 260); // tidy up the angle
+          toggleFreeLook();
           return;
         }
         const key = e.key.toLowerCase();
