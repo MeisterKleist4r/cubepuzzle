@@ -459,7 +459,7 @@
   <div class="hud-bottom">
     <div class="legend">
       <div class="legend-item">Drag: Rotate View</div>
-      <div class="legend-item">Ctrl+Drag: Free Look</div>
+      <div class="legend-item">Y / Z: Free Look <span id="freelook-state">On</span></div>
       <div class="legend-item">Scroll: Zoom</div>
       <div class="legend-item">
         <span class="swatch swatch-v"></span>
@@ -1005,7 +1005,8 @@
 
       const DRAG_THRESHOLD = 30; // pixels before a drag counts as a turn
       let dragTurned = false;
-      let freeDrag = false; // Ctrl was held when the drag started
+      let freeLook = true; // toggled with the Y key (Z on QWERTY)
+      let freeDrag = false; // free look was on when the drag started
 
       function rotateCameraByDelta(dx, dy) {
         const sensitivity = 0.0068;
@@ -1023,7 +1024,7 @@
         if (e.button !== 0) return;
         isDragging = true;
         dragTurned = false;
-        freeDrag = e.ctrlKey;
+        freeDrag = freeLook;
         if (freeDrag) viewTurn = null; // take over from any easing
         prevX = e.clientX;
         prevY = e.clientY;
@@ -1055,18 +1056,16 @@
         if (isDragging) {
           isDragging = false;
           container.classList.remove('dragging');
-          if (freeDrag) {
-            freeDrag = false;
-            easeToView(nearestView(), 260); // gentle nudge back
+          // Free look leaves the view where it is, unless it was switched off mid-drag
+          const settle = freeDrag && !freeLook;
+          freeDrag = false;
+          if (settle) {
+            easeToView(nearestView(), 260);
           } else {
             updateHoverFromPointer(lastPointerX, lastPointerY);
           }
         }
       }
-      // macOS treats Ctrl+click as a right-click: keep the menu from opening
-      renderer.domElement.addEventListener('contextmenu', (e) => {
-        if (e.ctrlKey) e.preventDefault();
-      });
       window.addEventListener('pointerup', endDrag);
       window.addEventListener('pointercancel', endDrag);
 
@@ -1484,6 +1483,14 @@
 
       window.addEventListener('keydown', (e) => {
         if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+        // Physical key position, so it is Y on QWERTZ and Z on QWERTY
+        if (e.code === 'KeyZ') {
+          freeLook = !freeLook;
+          document.getElementById('freelook-state').textContent = freeLook ? 'On' : 'Off';
+          if (freeLook) viewTurn = null; // stop any easing
+          else if (!isDragging) easeToView(nearestView(), 260); // tidy up the angle
+          return;
+        }
         const key = e.key.toLowerCase();
         if (!['q', 'w', 'e', 'a', 's', 'd'].includes(key)) return;
         if (!hoverState || isAnimating || isSolvedState || viewTurn || isDragging) return;
