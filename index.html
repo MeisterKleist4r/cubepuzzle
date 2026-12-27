@@ -459,7 +459,8 @@
   <div class="hud-bottom">
     <div class="legend">
       <div class="legend-item">Drag: Rotate View</div>
-      <div class="legend-item">Y / Z: Free Look <span id="freelook-state">On</span></div>
+      <div class="legend-item">X: Free Look <span id="freelook-state">On</span></div>
+      <div class="legend-item">Ctrl+Z: Undo</div>
       <div class="legend-item">Scroll: Zoom</div>
       <div class="legend-item">
         <span class="swatch swatch-v"></span>
@@ -1005,7 +1006,7 @@
 
       const DRAG_THRESHOLD = 30; // pixels before a drag counts as a turn
       let dragTurned = false;
-      let freeLook = true; // toggled with the Y key (Z on QWERTY), remembered between visits
+      let freeLook = true; // toggled with the X key, remembered between visits
       try {
         freeLook = localStorage.getItem('glass_cube_3d_freelook') !== '0';
       } catch (err) {
@@ -1488,9 +1489,14 @@
       }
 
       window.addEventListener('keydown', (e) => {
+        // Ctrl+Z (Cmd+Z on macOS) follows the printed Z on any keyboard layout
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (!e.repeat) document.getElementById('btn-undo').click(); // does nothing while disabled
+          return;
+        }
         if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
-        // Physical key position, so it is Y on QWERTZ and Z on QWERTY
-        if (e.code === 'KeyZ') {
+        if (e.code === 'KeyX') {
           freeLook = !freeLook;
           document.getElementById('freelook-state').textContent = freeLook ? 'On' : 'Off';
           try {
