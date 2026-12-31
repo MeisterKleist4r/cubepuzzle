@@ -550,6 +550,8 @@
       let stickerOffset = cubieSize / 2 + 0.008;
       const ANIM_DURATION_MS = 90;   // how long a layer turn is visible
       const INPUT_LOCK_MS = 55;      // how soon the next turn can cut it short
+      const VIEW_TURN_MS = 110;      // how long a 90 degree view turn is visible
+      const VIEW_LOCK_MS = 55;       // how soon the next move can cut a view turn short
       const BEST_TIME_STORAGE_PREFIX = 'glass_cube_3d_best_time_ms_';
       // Translucent, vibrant Rubik's Cube sticker colors
       const FACE_COLORS = {
@@ -1525,7 +1527,7 @@
       }
 
       function finishViewIfDue() {
-        if (viewTurn && performance.now() - viewTurn.startTime >= INPUT_LOCK_MS) {
+        if (viewTurn && performance.now() - viewTurn.startTime >= VIEW_LOCK_MS) {
           placeCamera(viewTurn.view.clone().multiply(homeQuat));
           viewTurn = null;
           if (!isDragging) updateHoverFromPointer(lastPointerX, lastPointerY);
@@ -1619,7 +1621,7 @@
         // The camera orbits opposite to the way the cube appears to turn
         const view = new THREE.Quaternion()
           .setFromAxisAngle(best.axis, -Math.PI / 2).multiply(base);
-        easeToView(view, 130);
+        easeToView(view, VIEW_TURN_MS);
       }
 
       function easeToView(view, duration) {
