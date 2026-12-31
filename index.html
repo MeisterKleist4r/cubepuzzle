@@ -404,9 +404,7 @@
         gap: 8px;
       }
     }
-    .stats-card { margin-left: auto; }
     .actions-card { flex-wrap: wrap; max-width: 100%; }
-    .hud-top { flex-wrap: wrap; row-gap: 8px; }
 
     /* Phones: tighten the HUD so Scramble fits beside Moves */
     @media (max-width: 600px) {
@@ -416,6 +414,32 @@
       .stat-value { font-size: 14px; }
       .actions-card { gap: 4px; }
       .btn, .size-select { padding-left: 9px; padding-right: 9px; }
+    }
+    /* Stats and buttons: equal width, stats centered on screen */
+    .hud-top { flex-direction: column; align-items: center; gap: 8px; }
+    .stats-card, .actions-card { box-sizing: border-box; width: min(520px, 100%); }
+    .stats-card { justify-content: space-between; }
+    .actions-card > .btn, .actions-card > .size-select { flex: 1 1 auto; }
+
+    /* Title sits beside the stats, or hides rather than take its own row */
+    .brand-card { display: none; }
+    @media (min-width: 1080px) {
+      .brand-card { display: flex; position: absolute; left: 0; top: 0; }
+    }
+
+    /* Wide screens: title, centered stats and buttons share one row */
+    @media (min-width: 1640px) {
+      .hud-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: start; }
+      .brand-card { position: static; justify-self: start; }
+      .stats-card, .actions-card { width: 520px; }
+      .stats-card { min-height: 56px; }
+      .actions-card { justify-self: end; min-height: 56px; }
+    }
+
+    /* Small phones: keep all five controls on one line */
+    @media (max-width: 400px) {
+      .actions-card > .btn, .actions-card > .size-select { font-size: 11px; padding-left: 5px; padding-right: 5px; }
+      .size-select { width: 70px; }
     }
   </style>
 </head>
@@ -453,7 +477,7 @@
 
     <div class="actions-card">
       <button id="btn-undo" class="btn" title="Undo last move" disabled>Undo</button>
-      <button id="btn-colorblind" class="btn" title="Raised patterns on stickers" aria-pressed="false">Color Blind</button>
+      <button id="btn-colorblind" class="btn" title="Raised patterns on stickers" aria-pressed="false">Patterns</button>
       <button id="btn-freelook" class="btn" title="Toggle free rotation (X)" aria-pressed="true">Free Look</button>
       <button id="btn-touch" class="btn" title="Drag the cube faces to turn layers" aria-pressed="false">Touch</button>
       <select id="cube-size-select" class="size-select" title="Choose cube size" autocomplete="off">
@@ -1052,6 +1076,7 @@
 
       // Turn the layer under the start point so it follows the drag
       function dragLayer(dx, dy) {
+        finishViewIfDue();
         if (isSolvedState || viewTurn) return;
         const { point, normal, i } = sliceDrag;
         const rect = renderer.domElement.getBoundingClientRect();
@@ -1122,6 +1147,7 @@
         dragPointerId = e.pointerId;
         dragTurned = false;
         freeDrag = freeLook;
+        if (touchMode) finishViewIfDue();
         sliceDrag = touchMode ? pickCubeFace(e.clientX, e.clientY) : null;
         if (freeDrag) viewTurn = null; // take over from any easing
         prevX = e.clientX;
@@ -1498,6 +1524,14 @@
         cubeViews.push(q);
       }
 
+      function finishViewIfDue() {
+        if (viewTurn && performance.now() - viewTurn.startTime >= INPUT_LOCK_MS) {
+          placeCamera(viewTurn.view.clone().multiply(homeQuat));
+          viewTurn = null;
+          if (!isDragging) updateHoverFromPointer(lastPointerX, lastPointerY);
+        }
+      }
+
       function placeCamera(q) {
         camera.position.set(0, 0, cameraDistance).applyQuaternion(q);
         camera.up.set(0, 1, 0).applyQuaternion(q);
@@ -1519,7 +1553,8 @@
       // edges leaving the nearest corner. A drag turns the cube so that the face
       // where it started moves along whichever of that face's two axes matches.
       function turnView(startX, startY, dragX, dragY) {
-        // A quick second drag builds on the pending target
+        finishViewIfDue();
+        // A quicker second drag builds on the pending target
         const base = viewTurn ? viewTurn.view : nearestView();
         const eye = camera.clone();
         eye.position.set(0, 0, cameraDistance).applyQuaternion(base.clone().multiply(homeQuat));
@@ -1588,7 +1623,7 @@
       }
 
       function easeToView(view, duration) {
-        const turn = { view };
+        const turn = { view, startTime: performance.now() };
         const from = camera.quaternion.clone();
         const to = view.clone().multiply(homeQuat);
         const startTime = performance.now();
@@ -1664,6 +1699,7 @@
         const key = e.key.toLowerCase();
         if (!['q', 'w', 'e', 'a', 's', 'd'].includes(key)) return;
         finishMoveIfDue();
+        finishViewIfDue();
         if (!hoverState || isAnimating || isSolvedState || viewTurn || isDragging) return;
 
         const { cubie, nAxis, hAxis, vAxis } = hoverState;
